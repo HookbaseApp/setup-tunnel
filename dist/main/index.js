@@ -25643,6 +25643,80 @@ module.exports = {
 
 /***/ }),
 
+/***/ 5625:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.printLogTail = printLogTail;
+const core = __importStar(__nccwpck_require__(7484));
+const fs_1 = __nccwpck_require__(9896);
+const TAIL_LINES = 40;
+/**
+ * Prints the end of the hookbase CLI's log in a collapsed group. Query strings are cut first: the
+ * log lists the requests the tunnel forwarded, a webhook URL's query can carry a token, and a
+ * public repository's job logs are public.
+ */
+function printLogTail(logPath, title) {
+    if (!logPath || !(0, fs_1.existsSync)(logPath))
+        return;
+    let contents;
+    try {
+        contents = (0, fs_1.readFileSync)(logPath, 'utf8');
+    }
+    catch {
+        return;
+    }
+    const tail = contents
+        .trimEnd()
+        .split('\n')
+        .slice(-TAIL_LINES)
+        .join('\n')
+        .replace(/\?[^\s"']+/g, '?…');
+    if (!tail)
+        return;
+    core.startGroup(title);
+    core.info(tail);
+    core.endGroup();
+}
+
+
+/***/ }),
+
 /***/ 1730:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -25688,7 +25762,9 @@ const child_process_1 = __nccwpck_require__(5317);
 const fs_1 = __nccwpck_require__(9896);
 const os_1 = __nccwpck_require__(857);
 const path_1 = __nccwpck_require__(6928);
+const log_1 = __nccwpck_require__(5625);
 async function run() {
+    let logPath;
     try {
         const port = core.getInput('port', { required: true });
         const apiKey = core.getInput('api-key', { required: true });
@@ -25720,7 +25796,7 @@ async function run() {
         // its file descriptors pointing at a real file — no kernel-pipe buffer
         // can fill up and block its event loop, which would cause the WebSocket
         // to stall and the tunnel to be torn down by Cloudflare.
-        const logPath = (0, path_1.join)((0, os_1.tmpdir)(), `hookbase-tunnel-${port}-${Date.now()}.log`);
+        logPath = (0, path_1.join)((0, os_1.tmpdir)(), `hookbase-tunnel-${port}-${Date.now()}.log`);
         core.saveState('tunnel-log', logPath);
         const logFd = (0, fs_1.openSync)(logPath, 'a');
         core.info(`Starting tunnel on port ${port} (log: ${logPath})...`);
@@ -25742,6 +25818,7 @@ async function run() {
     }
     catch (err) {
         core.setFailed(err instanceof Error ? err.message : String(err));
+        (0, log_1.printLogTail)(logPath, 'hookbase tunnel log (last lines)');
         process.exit(1);
     }
 }

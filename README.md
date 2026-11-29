@@ -5,7 +5,7 @@ Expose a localhost port via a [Hookbase](https://www.hookbase.app) tunnel for we
 ## Usage
 
 ```yaml
-- uses: hookbase/setup-tunnel@v1
+- uses: HookbaseApp/setup-tunnel@v1
   id: tunnel
   with:
     port: 3000
@@ -43,13 +43,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - run: npm ci
 
       - name: Start app server
         run: npm run start &
 
-      - uses: hookbase/setup-tunnel@v1
+      - uses: HookbaseApp/setup-tunnel@v1
         id: tunnel
         with:
           port: 3000
@@ -69,7 +69,7 @@ jobs:
 ## Example: GitHub webhook test
 
 ```yaml
-- uses: hookbase/setup-tunnel@v1
+- uses: HookbaseApp/setup-tunnel@v1
   id: tunnel
   with:
     port: 8080
@@ -90,7 +90,7 @@ jobs:
 2. Authenticates via the `HOOKBASE_API_KEY` env var (no interactive login).
 3. Starts `hookbase tunnels start <port> --json` as a detached background process.
 4. Waits for the `tunnel.connected` event on stdout, parses the public URL, and exposes it as a step output.
-5. On job teardown, sends `SIGTERM` to the CLI, which deletes the tunnel server-side.
+5. On job teardown, sends `SIGTERM` to the CLI, which deletes the tunnel server-side, and waits up to 10 seconds for it to exit. If the tunnel fails to start, stops early, or doesn't exit in time, the end of the CLI's log is printed (query strings removed).
 
 ## License
 

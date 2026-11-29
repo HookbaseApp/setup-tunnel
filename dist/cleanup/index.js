@@ -25683,8 +25683,34 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core = __importStar(__nccwpck_require__(7484));
-function run() {
+const fs_1 = __nccwpck_require__(9896);
+const log_1 = __nccwpck_require__(5625);
+/** How long the CLI gets to delete the tunnel and exit after SIGTERM. */
+const EXIT_WAIT_MS = 10_000;
+const POLL_MS = 200;
+/**
+ * Whether the process is still running. A zombie counts as exited: in a container whose PID 1
+ * doesn't reap orphans, the CLI lingers as one after it exits, and signal 0 still reaches it.
+ */
+function isRunning(pid) {
+    try {
+        process.kill(pid, 0);
+    }
+    catch (err) {
+        return err.code === 'EPERM';
+    }
+    try {
+        const stat = (0, fs_1.readFileSync)(`/proc/${pid}/stat`, 'utf8');
+        return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z';
+    }
+    catch {
+        return true;
+    }
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function run() {
     const pidStr = core.getState('tunnel-pid');
+    const logPath = core.getState('tunnel-log') || undefined;
     if (!pidStr) {
         return;
     }
@@ -25694,18 +25720,116 @@ function run() {
     }
     try {
         process.kill(pid, 'SIGTERM');
-        core.info(`Sent SIGTERM to hookbase tunnel (pid=${pid}).`);
     }
     catch (err) {
-        const code = err.code;
-        if (code === 'ESRCH') {
-            // Process already gone — fine.
-            return;
+        if (err.code === 'ESRCH') {
+            // The CLI stopped before the job ended, so the tunnel was down for part of it.
+            core.warning('The hookbase tunnel had already exited before cleanup. Its log is below.');
         }
-        core.warning(`Failed to terminate hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`);
+        else {
+            core.warning(`Failed to stop the hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`);
+        }
+        (0, log_1.printLogTail)(logPath, 'hookbase tunnel log (last lines)');
+        return;
+    }
+    // The CLI deletes the tunnel on SIGTERM, then exits. The runner can end the job as soon as this
+    // step returns, so wait for that, or the tunnel is left behind.
+    core.info(`Sent SIGTERM to the hookbase tunnel (pid=${pid}); waiting for it to delete the tunnel...`);
+    const deadline = Date.now() + EXIT_WAIT_MS;
+    while (isRunning(pid) && Date.now() < deadline) {
+        await sleep(POLL_MS);
+    }
+    if (!isRunning(pid)) {
+        core.info('Tunnel closed.');
+        return;
+    }
+    core.warning(`The hookbase tunnel did not exit within ${EXIT_WAIT_MS / 1000}s, so the tunnel may not have been deleted. ` +
+        'Stopping it. Its log is below.');
+    (0, log_1.printLogTail)(logPath, 'hookbase tunnel log (last lines)');
+    try {
+        process.kill(pid, 'SIGKILL');
+    }
+    catch {
+        // Exited in the meantime.
     }
 }
-run();
+run().catch((err) => {
+    core.warning(`Tunnel cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
+});
+
+
+/***/ }),
+
+/***/ 5625:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.printLogTail = printLogTail;
+const core = __importStar(__nccwpck_require__(7484));
+const fs_1 = __nccwpck_require__(9896);
+const TAIL_LINES = 40;
+/**
+ * Prints the end of the hookbase CLI's log in a collapsed group. Query strings are cut first: the
+ * log lists the requests the tunnel forwarded, a webhook URL's query can carry a token, and a
+ * public repository's job logs are public.
+ */
+function printLogTail(logPath, title) {
+    if (!logPath || !(0, fs_1.existsSync)(logPath))
+        return;
+    let contents;
+    try {
+        contents = (0, fs_1.readFileSync)(logPath, 'utf8');
+    }
+    catch {
+        return;
+    }
+    const tail = contents
+        .trimEnd()
+        .split('\n')
+        .slice(-TAIL_LINES)
+        .join('\n')
+        .replace(/\?[^\s"']+/g, '?…');
+    if (!tail)
+        return;
+    core.startGroup(title);
+    core.info(tail);
+    core.endGroup();
+}
 
 
 /***/ }),
