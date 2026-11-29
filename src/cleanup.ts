@@ -8,7 +8,7 @@ const POLL_MS = 200;
 
 /**
  * Whether the process is still running. A zombie counts as exited: in a container whose PID 1
- * doesn't reap orphans, the CLI lingers as one after it exits, and signal 0 still reaches it.
+ * doesn't reap orphans, the CLI lingers as one after it exits, and signals still reach it.
  */
 function isRunning(pid: number): boolean {
   try {
@@ -24,11 +24,25 @@ function isRunning(pid: number): boolean {
   }
 }
 
+/**
+ * Whether the pid still belongs to the hookbase CLI, not to a process that reused it. Checked
+ * where /proc exists (Linux); elsewhere it is assumed.
+ */
+function isHookbase(pid: number): boolean {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('hookbase');
+  } catch {
+    return true;
+  }
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function run(): Promise<void> {
   const pidStr = core.getState('tunnel-pid');
   const logPath = core.getState('tunnel-log') || undefined;
+  // The main step failed and already printed the log.
+  const startFailed = core.getState('tunnel-start-failed') === '1';
   if (!pidStr) {
     return;
   }
@@ -37,18 +51,22 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (!isRunning(pid) || !isHookbase(pid)) {
+    if (!startFailed) {
+      // The CLI stopped before the job ended, so the tunnel was down for part of it and was
+      // probably never deleted.
+      core.warning('The hookbase tunnel had already exited before cleanup. Its log is below.');
+      printLogTail(logPath, 'hookbase tunnel log (last lines)');
+    }
+    return;
+  }
+
   try {
     process.kill(pid, 'SIGTERM');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ESRCH') {
-      // The CLI stopped before the job ended, so the tunnel was down for part of it.
-      core.warning('The hookbase tunnel had already exited before cleanup. Its log is below.');
-    } else {
-      core.warning(
-        `Failed to stop the hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-    printLogTail(logPath, 'hookbase tunnel log (last lines)');
+    core.warning(
+      `Failed to stop the hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`
+    );
     return;
   }
 

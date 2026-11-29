@@ -11,6 +11,8 @@ async function run(): Promise<void> {
   try {
     const port = core.getInput('port', { required: true });
     const apiKey = core.getInput('api-key', { required: true });
+    // Masked in this job's logs even when it doesn't come from a secret.
+    core.setSecret(apiKey);
     const subdomain = core.getInput('subdomain');
     const cliVersion = core.getInput('cli-version') || 'latest';
     const apiUrl = core.getInput('api-url');
@@ -69,6 +71,8 @@ async function run(): Promise<void> {
   } catch (err) {
     core.setFailed(err instanceof Error ? err.message : String(err));
     printLogTail(logPath, 'hookbase tunnel log (last lines)');
+    // The post step still stops the CLI if it is running, without printing the log again.
+    core.saveState('tunnel-start-failed', '1');
     process.exit(1);
   }
 }

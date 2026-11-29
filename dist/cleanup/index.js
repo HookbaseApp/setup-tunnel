@@ -25690,7 +25690,7 @@ const EXIT_WAIT_MS = 10_000;
 const POLL_MS = 200;
 /**
  * Whether the process is still running. A zombie counts as exited: in a container whose PID 1
- * doesn't reap orphans, the CLI lingers as one after it exits, and signal 0 still reaches it.
+ * doesn't reap orphans, the CLI lingers as one after it exits, and signals still reach it.
  */
 function isRunning(pid) {
     try {
@@ -25707,10 +25707,24 @@ function isRunning(pid) {
         return true;
     }
 }
+/**
+ * Whether the pid still belongs to the hookbase CLI, not to a process that reused it. Checked
+ * where /proc exists (Linux); elsewhere it is assumed.
+ */
+function isHookbase(pid) {
+    try {
+        return (0, fs_1.readFileSync)(`/proc/${pid}/cmdline`, 'utf8').includes('hookbase');
+    }
+    catch {
+        return true;
+    }
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function run() {
     const pidStr = core.getState('tunnel-pid');
     const logPath = core.getState('tunnel-log') || undefined;
+    // The main step failed and already printed the log.
+    const startFailed = core.getState('tunnel-start-failed') === '1';
     if (!pidStr) {
         return;
     }
@@ -25718,18 +25732,20 @@ async function run() {
     if (!Number.isInteger(pid) || pid <= 0) {
         return;
     }
+    if (!isRunning(pid) || !isHookbase(pid)) {
+        if (!startFailed) {
+            // The CLI stopped before the job ended, so the tunnel was down for part of it and was
+            // probably never deleted.
+            core.warning('The hookbase tunnel had already exited before cleanup. Its log is below.');
+            (0, log_1.printLogTail)(logPath, 'hookbase tunnel log (last lines)');
+        }
+        return;
+    }
     try {
         process.kill(pid, 'SIGTERM');
     }
     catch (err) {
-        if (err.code === 'ESRCH') {
-            // The CLI stopped before the job ended, so the tunnel was down for part of it.
-            core.warning('The hookbase tunnel had already exited before cleanup. Its log is below.');
-        }
-        else {
-            core.warning(`Failed to stop the hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`);
-        }
-        (0, log_1.printLogTail)(logPath, 'hookbase tunnel log (last lines)');
+        core.warning(`Failed to stop the hookbase tunnel (pid=${pid}): ${err instanceof Error ? err.message : String(err)}`);
         return;
     }
     // The CLI deletes the tunnel on SIGTERM, then exits. The runner can end the job as soon as this
