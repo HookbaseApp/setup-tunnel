@@ -29,6 +29,6 @@ outputs:
   tunnel-url:
     description: 'Public URL of the tunnel. Also exported as the HOOKBASE_TUNNEL_URL environment variable.'
 runs:
-  using: 'node24'
+  using: 'node20'
   main: 'dist/main/index.js'
   post: 'dist/cleanup/index.js'
