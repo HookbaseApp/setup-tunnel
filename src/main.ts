@@ -4,11 +4,15 @@ import { spawn } from 'child_process';
 import { openSync, readFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { printLogTail } from './log';
 
 async function run(): Promise<void> {
+  let logPath: string | undefined;
   try {
     const port = core.getInput('port', { required: true });
     const apiKey = core.getInput('api-key', { required: true });
+    // Masked in this job's logs even when it doesn't come from a secret.
+    core.setSecret(apiKey);
     const subdomain = core.getInput('subdomain');
     const cliVersion = core.getInput('cli-version') || 'latest';
     const apiUrl = core.getInput('api-url');
@@ -40,7 +44,7 @@ async function run(): Promise<void> {
     // its file descriptors pointing at a real file — no kernel-pipe buffer
     // can fill up and block its event loop, which would cause the WebSocket
     // to stall and the tunnel to be torn down by Cloudflare.
-    const logPath = join(tmpdir(), `hookbase-tunnel-${port}-${Date.now()}.log`);
+    logPath = join(tmpdir(), `hookbase-tunnel-${port}-${Date.now()}.log`);
     core.saveState('tunnel-log', logPath);
     const logFd = openSync(logPath, 'a');
 
@@ -66,6 +70,9 @@ async function run(): Promise<void> {
     process.exit(0);
   } catch (err) {
     core.setFailed(err instanceof Error ? err.message : String(err));
+    printLogTail(logPath, 'hookbase tunnel log (last lines)');
+    // The post step still stops the CLI if it is running, without printing the log again.
+    core.saveState('tunnel-start-failed', '1');
     process.exit(1);
   }
 }
