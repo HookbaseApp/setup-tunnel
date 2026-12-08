@@ -22,7 +22,7 @@ The tunnel is automatically torn down when the job finishes.
 |-------|----------|---------|-------------|
 | `port` | yes | — | Local port to forward to the tunnel. |
 | `api-key` | yes | — | Hookbase API key (`whr_...`). Use a repo or org secret. |
-| `subdomain` | no | — | Custom subdomain for the tunnel (Pro plan). |
+| `subdomain` | no | — | Custom subdomain for the tunnel (any plan; must be unused). Default: random. |
 | `cli-version` | no | `latest` | Version of `@hookbase/cli` to install. |
 | `api-url` | no | `https://api.hookbase.app` | Override the Hookbase API URL. |
 | `ready-timeout-ms` | no | `30000` | How long to wait for the tunnel to connect before failing. |
