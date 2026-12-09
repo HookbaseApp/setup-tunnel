@@ -12,7 +12,7 @@ inputs:
     description: 'Hookbase API key (whr_...). Use a repository or organization secret.'
     required: true
   subdomain:
-    description: 'Optional custom subdomain for the tunnel (Pro plan).'
+    description: 'Optional custom subdomain for the tunnel. Every plan can choose one; it must be unused.'
     required: false
   cli-version:
     description: 'Version of @hookbase/cli to install. Defaults to latest.'

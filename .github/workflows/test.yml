@@ -168,7 +168,7 @@ jobs:
           echo "All 10 concurrent payloads delivered."
 
   e2e-subdomain:
-    name: e2e — custom subdomain (Pro plan only, allowed to fail)
+    name: e2e — custom subdomain (allowed to fail)
     needs: build
     runs-on: ubuntu-latest
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
